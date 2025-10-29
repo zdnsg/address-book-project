@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>通讯录</title>
+    <!-- 引入 Element Plus 样式 -->
+    <link rel="stylesheet" href="https://unpkg.com/element-plus/dist/index.css" />
+    <!-- 引入 Vue 3 -->
+    <script src="https://unpkg.com/vue@3"></script>
+    <!-- 引入 Element Plus -->
+    <script src="https://unpkg.com/element-plus"></script>
+    <!-- 引入 Element Plus 中文语言包 -->
+    <script src="https://unpkg.com/element-plus/dist/locale/zh-cn.js"></script>
+    <!-- 引入 Axios 用于 API 请求 -->
+    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+        }
+        #app {
+            max-width: 1000px;
+            margin: 20px auto;
+            padding: 24px;
+            background-color: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            transition: all 0.3s ease;
+        }
+        .login-register-card {
+            max-width: 400px;
+            margin: 60px auto;
+            padding: 32px;
+        }
+        .el-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #ebeef5;
+            padding-bottom: 16px;
+            margin-bottom: 20px;
+        }
+        .el-header h2 {
+            margin: 0;
+            color: #303133;
+        }
+        .toolbar {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+        .el-table {
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .el-pagination {
+            margin-top: 20px;
+            justify-content: center;
+        }
+        .el-button {
+            border-radius: 6px;
+        }
+        .el-input, .el-input__inner {
+            border-radius: 6px;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <!-- 登录视图 -->
+        <div v-if="currentView === 'login'" class="login-register-card">
+            <h2 class="text-center mb-6 text-2xl font-semibold">登录</h2>
+            <el-form :model="userForm" @submit.prevent="handleLogin" label-position="top">
+                <el-form-item label="用户名">
+                    <el-input v-model="userForm.username" placeholder="请输入用户名" size="large"></el-input>
+                </el-form-item>
+                <el-form-item label="密码">
+                    <el-input v-model="userForm.password" type="password" placeholder="请输入密码" size="large" show-password></el-input>
+                </el-form-item>
+                <el-form-item>
+                    <el-button type="primary" native-type="submit" class="w-full" size="large" :loading="loading">登录</el-button>
+                </el-form-item>
+                <el-form-item class="text-center">
+                    <el-link type="primary" @click="setView('register')">没有账户？立即注册</el-link>
+                </el-form-item>
+            </el-form>
+        </div>
+
+        <!-- 注册视图 -->
+        <div v-if="currentView === 'register'" class="login-register-card">
+            <h2 class="text-center mb-6 text-2xl font-semibold">注册</h2>
+            <el-form :model="userForm" @submit.prevent="handleRegister" label-position="top">
+                <el-form-item label="用户名">
+                    <el-input v-model="userForm.username" placeholder="最少3个字符" size="large"></el-input>
+                </el-form-item>
+                <el-form-item label="密码">
+                    <el-input v-model="userForm.password" type="password" placeholder="最少6个字符" size="large" show-password></el-input>
+                </el-form-item>
+                <el-form-item>
+                    <el-button type="success" native-type="submit" class="w-full" size="large" :loading="loading">注册</el-button>
+                </el-form-item>
+                <el-form-item class="text-center">
+                    <el-link type="primary" @click="setView('login')">已有账户？立即登录</el-link>
+                </el-form-item>
+            </el-form>
+        </div>
+
+        <!-- 主通讯录视图 -->
+        <div v-if="currentView === 'main'">
+            <el-header>
+                <h2>我的通讯录</h2>
+                <el-button type="danger" plain @click="handleLogout">退出登录</el-button>
+            </el-header>
+
+            <div class="toolbar">
+                <el-input
+                    v-model="searchQuery"
+                    placeholder="按姓名搜索"
+                    @keyup.enter="handleSearch"
+                    clearable
+                    @clear="handleSearch"
+                    style="max-width: 300px;"
+                >
+                    <template #append>
+                        <el-button @click="handleSearch">搜索</el-button>
+                    </template>
+                </el-input>
+                <el-button type="primary" @click="openAddDialog">
+                    + 新增联系人
+                </el-button>
+            </div>
+
+            <!-- 联系人表格 -->
+            <el-table :data="contacts" v-loading="loading" stripe>
+                <el-table-column prop="name" label="姓名"></el-table-column>
+                <el-table-column prop="phoneNumber" label="电话号码"></el-table-column>
+                <el-table-column prop="email" label="电子邮箱"></el-table-column>
+                <el-table-column prop="address" label="地址"></el-table-column>
+                <el-table-column label="操作" width="180">
+                    <template #default="scope">
+                        <el-button size="small" @click="openEditDialog(scope.row)">编辑</el-button>
+                        <el-button size="small" type="danger" @click="handleDelete(scope.row.id)">删除</el-button>
+                    </template>
+                </el-table-column>
+            </el-table>
+
+            <!-- 分页 -->
+            <el-pagination
+                background
+                layout="prev, pager, next, total"
+                :total="pagination.total"
+                :current-page="pagination.currentPage"
+                :page-size="pagination.pageSize"
+                @current-change="handlePageChange"
+            >
+            </el-pagination>
+
+            <!-- 新增/编辑 对话框 -->
+            <el-dialog
+                :title="isEditing ? '编辑联系人' : '新增联系人'"
+                v-model="dialogVisible"
+                width="40%"
+            >
+                <el-form :model="contactForm" label-position="top">
+                    <el-form-item label="姓名">
+                        <el-input v-model="contactForm.name"></el-input>
+                    </el-form-item>
+                    <el-form-item label="电话号码">
+                        <el-input v-model="contactForm.phoneNumber"></el-input>
+                    </el-form-item>
+                    <el-form-item label="电子邮箱">
+                        <el-input v-model="contactForm.email"></el-input>
+                    </el-form-item>
+                    <el-form-item label="地址">
+                        <el-input v-model="contactForm.address" type="textarea"></el-input>
+                    </el-form-item>
+                </el-form>
+                <template #footer>
+                    <span class="dialog-footer">
+                        <el-button @click="dialogVisible = false">取消</el-button>
+                        <el-button type="primary" @click="handleSubmitContact" :loading="loading">
+                            确认
+                        </el-button>
+                    </span>
+                </template>
+            </el-dialog>
+        </div>
+    </div>
+
+    <script>
+        // 配置 Axios 实例
+        // 确保后端服务运行在 http://localhost:8081
+        const api = axios.create({
+            baseURL: 'http://localhost:8081/api'
+        });
+
+        // 添加 Axios 请求拦截器，用于自动附加 Token
+        api.interceptors.request.use(config => {
+            const token = localStorage.getItem('token');
+            if (token) {
+                config.headers.Authorization = `Bearer ${token}`;
+            }
+            return config;
+        }, error => {
+            return Promise.reject(error);
+        });
+
+        const App = {
+            data() {
+                return {
+                    currentView: 'login', // 'login', 'register', 'main'
+                    userForm: {
+                        username: '',
+                        password: ''
+                    },
+                    contacts: [],
+                    pagination: {
+                        currentPage: 1,
+                        pageSize: 10,
+                        total: 0
+                    },
+                    searchQuery: '',
+                    dialogVisible: false,
+                    contactForm: {
+                        id: null,
+                        name: '',
+                        phoneNumber: '',
+                        email: '',
+                        address: ''
+                    },
+                    isEditing: false,
+                    loading: false,
+                }
+            },
+            // 使用 Element Plus 中文语言包
+            setup() {
+                const { ElMessage, ElMessageBox } = ElementPlus;
+                return { ElMessage, ElMessageBox };
+            },
+            mounted() {
+                // 页面加载时检查 token
+                const token = localStorage.getItem('token');
+                if (token) {
+                    this.currentView = 'main';
+                    this.fetchContacts();
+                }
+            },
+            methods: {
+                // 修复：提取一个统一的错误处理函数
+                handleApiError(error, defaultMessage = '操作时发生错误') {
+                    // 优先显示后端返回的、更具体的错误信息
+                    if (error.response && error.response.data && error.response.data.message) {
+                        this.ElMessage.error(error.response.data.message);
+                    } else {
+                        // 否则显示一个通用的错误
+                        this.ElMessage.error(defaultMessage);
+                    }
+                    
+                    // 检查是否是 401 未授权错误，如果是，则强制登出
+                    if (error.response && error.response.status === 401) {
+                         this.handleLogout();
+                    }
+                },
+
+                // 切换视图
+                setView(view) {
+                    this.currentView = view;
+                    this.userForm.username = '';
+                    this.userForm.password = '';
+                },
+
+                // 注册
+                async handleRegister() {
+                    if (!this.userForm.username || !this.userForm.password) {
+                        return this.ElMessage.error('用户名和密码不能为空');
+                    }
+                    this.loading = true;
+                    try {
+                        const response = await api.post('/users/register', this.userForm);
+                        if (response.data.code === 200) {
+                            this.ElMessage.success(response.data.message || '注册成功！');
+                            this.setView('login');
+                        } else {
+                            // 修复：使用新的错误处理
+                            this.ElMessage.error(response.data.message || '注册失败');
+                        }
+                    } catch (error) {
+                        // 修复：使用新的错误处理
+                        this.handleApiError(error, '注册时发生错误');
+                    }
+                    this.loading = false;
+                },
+
+                // 登录
+                async handleLogin() {
+                    if (!this.userForm.username || !this.userForm.password) {
+                        return this.ElMessage.error('用户名和密码不能为空');
+                    }
+                    this.loading = true;
+                    try {
+                        const response = await api.post('/users/login', this.userForm);
+                        if (response.data.code === 200) {
+                            const token = response.data.data.token;
+                            localStorage.setItem('token', token);
+                            this.ElMessage.success(response.data.message || '登录成功！');
+                            this.currentView = 'main';
+                            this.fetchContacts();
+                        } else {
+                            // 修复：使用新的错误处理
+                            this.ElMessage.error(response.data.message || '登录失败');
+                        }
+                    } catch (error) {
+                        // 修复：使用新的错误处理
+                        this.handleApiError(error, '登录名或密码错误');
+                    }
+                    this.loading = false;
+                },
+
+                // 退出登录
+                handleLogout() {
+                    localStorage.removeItem('token');
+                    this.currentView = 'login';
+                    this.contacts = [];
+                },
+
+                // 获取联系人列表
+                async fetchContacts() {
+                    this.loading = true;
+                    try {
+                        const response = await api.get('/contacts', {
+                            params: {
+                                page: this.pagination.currentPage - 1, // 后端分页从0开始
+                                size: this.pagination.pageSize,
+                                name: this.searchQuery
+                            }
+                        });
+                        if (response.data.code === 200) {
+                            const data = response.data.data;
+                            this.contacts = data.content;
+                            this.pagination.total = data.totalElements;
+                            this.pagination.currentPage = data.number + 1; // 后端页码从0开始
+                        } else {
+                            // 修复：使用新的错误处理
+                            this.ElMessage.error(response.data.message || '获取联系人失败');
+                        }
+                    } catch (error) {
+                        // 修复：使用新的错误处理
+                        this.handleApiError(error, '获取联系人时发生错误');
+                    }
+                    this.loading = false;
+                },
+
+                // 翻页
+                handlePageChange(newPage) {
+                    this.pagination.currentPage = newPage;
+                    this.fetchContacts();
+                },
+
+                // 搜索
+                handleSearch() {
+                    this.pagination.currentPage = 1; // 搜索时回到第一页
+                    this.fetchContacts();
+                },
+
+                // 打开新增对话框
+                openAddDialog() {
+                    this.isEditing = false;
+                    this.contactForm = {
+                        id: null,
+                        name: '',
+                        phoneNumber: '',
+                        email: '',
+                        address: ''
+                    };
+                    this.dialogVisible = true;
+                },
+
+                // 打开编辑对话框
+                openEditDialog(contact) {
+                    this.isEditing = true;
+                    // 使用 structuredClone 来深拷贝对象，避免表单和表格数据联动
+                    this.contactForm = structuredClone(contact); 
+                    this.dialogVisible = true;
+                },
+
+                // 提交新增或编辑
+                async handleSubmitContact() {
+                    this.loading = true;
+                    try {
+                        let response;
+                        const payload = {
+                            name: this.contactForm.name,
+                            phoneNumber: this.contactForm.phoneNumber,
+                            email: this.contactForm.email,
+                            address: this.contactForm.address,
+                        };
+
+                        if (this.isEditing) {
+                            // 编辑
+                            response = await api.put(`/contacts/${this.contactForm.id}`, payload);
+                        } else {
+                            // 新增
+                            response = await api.post('/contacts', payload);
+                        }
+
+                        if (response.data.code === 200) {
+                            this.ElMessage.success(response.data.message || '操作成功！');
+                            this.dialogVisible = false;
+                            this.fetchContacts(); // 刷新列表
+                        } else {
+                            // 修复：使用新的错误处理
+                            this.ElMessage.error(response.data.message || '操作失败');
+                        }
+                    } catch (error) {
+                        // 修复：使用新的错误处理
+                        this.handleApiError(error, '提交时发生错误');
+                    }
+                    this.loading = false;
+                },
+
+                // 删除联系人
+                handleDelete(contactId) {
+                    this.ElMessageBox.confirm(
+                        '您确定要删除这位联系人吗？此操作无法撤销。',
+                        '警告',
+                        {
+                            confirmButtonText: '确定删除',
+                            cancelButtonText: '取消',
+                            type: 'warning',
+                        }
+                    )
+                    .then(async () => {
+                        // 用户点击了“确定删除”
+                        this.loading = true;
+                        try {
+                            const response = await api.delete(`/contacts/${contactId}`);
+                            if (response.data.code === 200) {
+                                this.ElMessage.success(response.data.message || '删除成功！');
+                                // 刷新列表
+                                this.fetchContacts();
+                            } else {
+                                // 修复：使用新的错误处理
+                                this.ElMessage.error(response.data.message || '删除失败');
+                            }
+                        } catch (error) {
+                            // 修复：使用新的错误处理
+                            this.handleApiError(error, '删除时发生错误');
+                        }
+                        this.loading = false;
+                    })
+                    .catch(() => {
+                        // 用户点击了“取消”
+                        this.ElMessage.info('已取消删除');
+                    });
+                }
+            }
+        };
+
+        // 挂载 Vue 应用
+        const app = Vue.createApp(App);
+        // 注册 Element Plus 和中文语言包
+        app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+        app.mount('#app');
+    </script>
+</body>
+</html>
+
